@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+# Client matter files are confidential - never commit them.
+matters/

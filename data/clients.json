@@ -1,0 +1,8 @@
+{
+  "_note": "Sample conflicts database. Replace with your firm's real client/adverse-party list (kept out of git if it contains real names).",
+  "parties": [
+    {"name": "Acme Holdings LLC", "role": "client", "matter": "2025-001 Lease dispute"},
+    {"name": "Jordan Rivera", "role": "client", "matter": "2025-002 Estate plan"},
+    {"name": "Globex Corporation", "role": "adverse", "matter": "2025-001 Lease dispute"}
+  ]
+}

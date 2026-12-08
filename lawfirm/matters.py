@@ -1,0 +1,157 @@
+"""Matter files on local disk: documents, deadlines, activity log, conflicts check.
+
+Nothing here calls the model - this is the firm's file room and docket.
+"""
+from __future__ import annotations
+
+import json
+import re
+from datetime import date, datetime
+from difflib import SequenceMatcher
+from pathlib import Path
+
+from . import config
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40] or "matter"
+
+
+def matter_dir(matter_id: str) -> Path:
+    # Reject path tricks: matter ids are generated slugs only.
+    if not re.fullmatch(r"[a-z0-9-]+", matter_id):
+        raise ValueError(f"Invalid matter id: {matter_id!r}")
+    path = config.MATTERS_DIR / matter_id
+    if not path.is_dir():
+        raise FileNotFoundError(f"No such matter: {matter_id}")
+    return path
+
+
+def _read_json(path: Path, default):
+    return json.loads(path.read_text()) if path.exists() else default
+
+
+def _write_json(path: Path, data) -> None:
+    path.write_text(json.dumps(data, indent=2))
+
+
+# ---------- matters ----------
+
+def create_matter(name: str, client: str, description: str = "") -> str:
+    config.MATTERS_DIR.mkdir(parents=True, exist_ok=True)
+    base = f"{date.today():%Y%m%d}-{_slug(name)}"
+    matter_id, n = base, 2
+    while (config.MATTERS_DIR / matter_id).exists():
+        matter_id, n = f"{base}-{n}", n + 1
+    path = config.MATTERS_DIR / matter_id
+    (path / "documents").mkdir(parents=True)
+    _write_json(path / "matter.json", {
+        "id": matter_id, "name": name, "client": client,
+        "description": description, "opened": datetime.now().isoformat(timespec="seconds"),
+        "status": "open",
+    })
+    _write_json(path / "deadlines.json", [])
+    log(matter_id, f"Matter opened for client {client}.")
+    return matter_id
+
+
+def list_matters() -> list[dict]:
+    if not config.MATTERS_DIR.exists():
+        return []
+    return [
+        _read_json(p / "matter.json", {})
+        for p in sorted(config.MATTERS_DIR.iterdir())
+        if (p / "matter.json").exists()
+    ]
+
+
+def matter_info(matter_id: str) -> dict:
+    return _read_json(matter_dir(matter_id) / "matter.json", {})
+
+
+def log(matter_id: str, entry: str) -> None:
+    path = matter_dir(matter_id) / "activity.log"
+    with path.open("a") as f:
+        f.write(f"{datetime.now().isoformat(timespec='seconds')}  {entry}\n")
+
+
+def read_log(matter_id: str, last: int = 30) -> str:
+    path = matter_dir(matter_id) / "activity.log"
+    return "\n".join(path.read_text().splitlines()[-last:]) if path.exists() else ""
+
+
+# ---------- documents ----------
+
+def _doc_path(matter_id: str, filename: str) -> Path:
+    name = Path(filename).name  # strip any directory components
+    if not name or name.startswith("."):
+        raise ValueError(f"Invalid filename: {filename!r}")
+    return matter_dir(matter_id) / "documents" / name
+
+
+def save_document(matter_id: str, filename: str, content: str) -> str:
+    path = _doc_path(matter_id, filename)
+    body = content if content.startswith("DRAFT") else config.DRAFT_BANNER + "\n" + content
+    path.write_text(body)
+    log(matter_id, f"Saved document {path.name}")
+    return path.name
+
+
+def read_document(matter_id: str, filename: str) -> str:
+    return _doc_path(matter_id, filename).read_text()
+
+
+def list_documents(matter_id: str) -> list[str]:
+    return sorted(p.name for p in (matter_dir(matter_id) / "documents").iterdir())
+
+
+# ---------- deadlines / docket ----------
+
+def add_deadline(matter_id: str, description: str, due_date: str, basis: str) -> dict:
+    due = date.fromisoformat(due_date)  # raises on bad format
+    path = matter_dir(matter_id) / "deadlines.json"
+    items = _read_json(path, [])
+    item = {"description": description, "due": due.isoformat(), "basis": basis,
+            "status": "open", "verified_by_attorney": False}
+    items.append(item)
+    _write_json(path, items)
+    log(matter_id, f"Deadline added: {due} - {description}")
+    return item
+
+
+def list_deadlines(matter_id: str) -> list[dict]:
+    return _read_json(matter_dir(matter_id) / "deadlines.json", [])
+
+
+def docket(days_ahead: int = 30) -> list[dict]:
+    """Every open deadline across all matters, soonest first (overdue included)."""
+    today = date.today()
+    rows = []
+    for m in list_matters():
+        for d in list_deadlines(m["id"]):
+            if d.get("status") != "open":
+                continue
+            days = (date.fromisoformat(d["due"]) - today).days
+            if days <= days_ahead:
+                rows.append({**d, "matter": m["id"], "days_left": days})
+    return sorted(rows, key=lambda r: r["due"])
+
+
+# ---------- conflicts ----------
+
+def _norm(name: str) -> str:
+    name = name.lower()
+    name = re.sub(r"\b(llc|inc|corp|corporation|co|ltd|lp|llp|pllc|company)\b\.?", "", name)
+    return re.sub(r"[^a-z0-9 ]", "", name).strip()
+
+
+def check_conflicts(names: list[str], threshold: float = 0.85) -> list[dict]:
+    db = _read_json(config.CLIENTS_DB, {"parties": []}).get("parties", [])
+    hits = []
+    for query in names:
+        q = _norm(query)
+        for party in db:
+            score = SequenceMatcher(None, q, _norm(party["name"])).ratio()
+            if score >= threshold:
+                hits.append({"searched": query, **party, "similarity": round(score, 2)})
+    return hits
