@@ -6,7 +6,8 @@ import re
 from pathlib import Path
 
 TEXT_TYPES = {".txt", ".md", ".text", ".csv", ".json"}
-SUPPORTED = TEXT_TYPES | {".docx", ".pdf"}
+IMAGE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+SUPPORTED = TEXT_TYPES | {".docx", ".pdf"} | set(IMAGE_TYPES)
 MAX_PDF_BYTES = 30 * 1024 * 1024  # Claude API request limit is 32 MB
 
 
@@ -21,6 +22,9 @@ def extract_text(path: Path) -> str:
         return _docx_text(path)
     if suffix == ".pdf":
         return _pdf_text(path)
+    if suffix in (".heic", ".heif"):
+        raise ValueError(f"{path.name}: iPhone HEIC photo - choose the photo from the photo picker "
+                         "(it converts to JPEG), or set Camera > Formats > Most Compatible.")
     if suffix == ".doc":
         raise ValueError(f"{path.name}: old .doc format - open it in Word and 'Save As' .docx.")
     raise ValueError(f"{path.name}: unsupported file type (use .docx, .pdf, .txt, or .md).")
@@ -72,6 +76,39 @@ def transcribe_pdf_with_claude(path: Path, client, model: str) -> str:
                                             "data": base64.standard_b64encode(data).decode()}},
             {"type": "text", "text": "Transcribe this document exactly, page by page. Start each page "
                                      "with [Page N]. Mark anything illegible as [illegible]. Output only "
+                                     "the transcription."},
+        ]}],
+    )
+    return "\n".join(b.text for b in response.content if b.type == "text").strip()
+
+
+def _shrink_image(path: Path) -> tuple[bytes, str]:
+    """Phone photos are large; the API takes images up to 5 MB. Resize to <=2000px JPEG."""
+    from io import BytesIO
+
+    from PIL import Image, ImageOps
+
+    with Image.open(path) as img:
+        img = ImageOps.exif_transpose(img).convert("RGB")
+        img.thumbnail((2000, 2000))
+        out = BytesIO()
+        img.save(out, "JPEG", quality=85)
+    return out.getvalue(), "image/jpeg"
+
+
+def transcribe_image_with_claude(path: Path, client, model: str) -> str:
+    """Photo of a letter, notice, or contract page: have Claude transcribe it."""
+    data, media_type = _shrink_image(path)
+    response = client.messages.create(
+        model=model,
+        max_tokens=16000,
+        output_config={"effort": "low"},
+        messages=[{"role": "user", "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": media_type,
+                                         "data": base64.standard_b64encode(data).decode()}},
+            {"type": "text", "text": "This is a photo of a document. Transcribe its text exactly, keeping "
+                                     "headings and paragraphs. Mark anything illegible as [illegible]. If it "
+                                     "is not a document, describe what it shows in one paragraph. Output only "
                                      "the transcription."},
         ]}],
     )

@@ -112,3 +112,68 @@ def test_bad_requests(running):
     with pytest.raises(urllib.error.HTTPError) as e:
         call(base, tok, "matters/..%2Fetc")
     assert e.value.code in (400, 404)
+
+
+def _free_port():
+    import socket
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def test_phone_access(running, monkeypatch):
+    base, tok, opened = running
+    monkeypatch.setattr(server, "PHONE_PORT", _free_port())
+    monkeypatch.setattr(server, "lan_address", lambda: "127.0.0.1")
+    assert call(base, tok, "phone") == {"enabled": False}
+    info = call(base, tok, "phone", {"enabled": True})
+    assert info["enabled"] and "<svg" in info["qr_svg"]
+    phone_base, key = info["url"].split("/#token=")
+
+    try:
+        # phone can work on matters and see approvals
+        mid = call(phone_base, key, "matters", {"name": "From phone", "client": "C"})["id"]
+        assert call(phone_base, key, "settings")["remote"] is True
+        assert call(phone_base, key, "approvals") == []
+        matters.save_document(mid, "memo.md", "# Memo")
+        req = urllib.request.Request(f"{phone_base}/api/matters/{mid}/documents/memo.docx", headers={"X-Token": key})
+        with urllib.request.urlopen(req) as r:
+            assert r.headers["Content-Type"].startswith("application/vnd.openxmlformats")
+            assert r.read()[:2] == b"PK"  # .docx is a zip
+        # ...but cannot change settings, phone access, or open files on the computer
+        for path, body in [("settings", {"api_key": "x"}), ("phone", {"enabled": False}),
+                           (f"matters/{mid}/open", {"filename": "memo.docx"}), ("open-data-folder", {})]:
+            with pytest.raises(urllib.error.HTTPError) as e:
+                call(phone_base, key, path, body)
+            assert e.value.code == 403, path
+        # the page and icons load for the home-screen app
+        assert b"manifest" in urllib.request.urlopen(phone_base + "/").read()
+        assert urllib.request.urlopen(phone_base + "/icon-192.png").read()[:4] == b"\x89PNG"
+
+        # reset: old phone key stops working
+        call(base, tok, "phone", {"reset": True})
+        with pytest.raises(urllib.error.HTTPError) as e:
+            call(phone_base, key, "matters")
+        assert e.value.code == 403
+    finally:
+        call(base, tok, "phone", {"enabled": False})
+
+
+def test_approval_visible_to_any_device(running):
+    base, tok, _ = running
+    mid = call(base, tok, "matters", {"name": "A", "client": "B"})["id"]
+    job = call(base, tok, f"matters/{mid}/ask", {"instruction": "go"})["job"]
+    for _ in range(50):
+        pending = call(base, tok, "approvals")
+        if pending:
+            break
+        time.sleep(0.05)
+    assert pending[0]["job"] == job and pending[0]["matter"] == mid
+    assert call(base, tok, f"matters/{mid}")["job"] == job
+    call(base, tok, f"jobs/{job}/decide", {"approved": False})
+    for _ in range(50):
+        if call(base, tok, f"jobs/{job}")["done"]:
+            break
+        time.sleep(0.05)
+    assert call(base, tok, "approvals") == []

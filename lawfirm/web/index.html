@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Law Firm">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>AI Law Firm</title>
 <style>
   :root {
@@ -83,13 +91,43 @@
   .approve-title { color: var(--brand); }
   .checklist li { margin: 6px 0; }
   .hint { color: var(--muted); font-size: 13px; }
+  .back { display: none; margin-bottom: 12px; }
+  .only-phone { display: none; }
+  .qr svg { width: 220px; height: 220px; display: block; margin: 10px 0; }
+  .url { word-break: break-all; font-size: 12px; color: var(--muted); }
+
+  /* ---------- phone ---------- */
+  @media (max-width: 760px) {
+    :root { font-size: 16px; }
+    header { padding: calc(10px + env(safe-area-inset-top)) 14px 10px; }
+    header h1 { font-size: 17px; }
+    header .btn-label { display: none; }
+    .draft-note { padding: 6px 14px; font-size: 12px; }
+    .layout { display: block; overflow-y: auto; }
+    aside { border-right: none; padding: 14px 14px calc(20px + env(safe-area-inset-bottom)); }
+    main { display: none; padding: 14px 14px calc(24px + env(safe-area-inset-bottom)); }
+    body.in-matter aside { display: none; }
+    body.in-matter main { display: block; }
+    .back { display: inline-block; }
+    .only-phone { display: inline-block; }
+    .card { padding: 14px; }
+    .title-row h3 { font-size: 20px; }
+    button { min-height: 40px; }
+    button.small { min-height: 34px; padding: 5px 10px; }
+    .actions { flex-wrap: wrap; }
+    .modal { width: 100vw; max-height: 92vh; border-radius: 14px 14px 0 0; align-self: flex-end;
+             padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
+    .modal-bg.show { align-items: flex-end; }
+    .result table { display: block; overflow-x: auto; }
+  }
 </style>
 </head>
 <body>
 <header>
   <h1>⚖️ AI Law Firm</h1>
-  <button id="btn-folder" title="Open the folder where matter files are kept">📁 Files folder</button>
-  <button id="btn-settings">⚙️ Settings</button>
+  <button id="btn-phone" title="Use the firm on your phone">📱<span class="btn-label"> Phone</span></button>
+  <button id="btn-folder" title="Open the folder where matter files are kept">📁<span class="btn-label"> Files folder</span></button>
+  <button id="btn-settings" aria-label="Settings">⚙️<span class="btn-label"> Settings</span></button>
 </header>
 <div class="draft-note">Everything the firm produces is a <b>draft</b>. Verify every citation and deadline before relying on it.</div>
 
@@ -126,6 +164,20 @@
   <input id="set-model" placeholder="claude-opus-5-5">
   <div class="hint" id="set-folder"></div>
   <div class="actions"><button class="primary" id="set-save">Save</button><button data-close>Close</button></div>
+  <hr style="border:none;border-top:1px solid var(--line);margin:20px 0 6px">
+  <h3>📱 Use on your phone</h3>
+  <p class="hint">Your phone connects to this computer over the <b>same Wi-Fi</b>. Client files stay on this
+    computer. Only turn this on at a trusted office or home network. Keep this app open while you use your phone.</p>
+  <div id="phone-box"></div>
+</div></div>
+
+<!-- Settings seen from the phone -->
+<div class="modal-bg" id="m-phone-settings"><div class="modal" role="dialog" aria-labelledby="m-ps-t">
+  <h3 id="m-ps-t">Settings</h3>
+  <p>You're connected to the AI Law Firm app on your computer. Change the API key and phone access there.</p>
+  <p class="hint"><b>Tip:</b> add this page to your home screen so it opens like an app.<br>
+    iPhone: Share ↑ → <i>Add to Home Screen</i>. Android: ⋮ menu → <i>Add to Home screen</i>.</p>
+  <div class="actions"><button data-close>Close</button></div>
 </div></div>
 
 <!-- Approval -->
@@ -139,7 +191,11 @@
 </div></div>
 
 <script>
-const TOKEN = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+// The token arrives in the link/QR code once; remember it so the home-screen icon works later.
+const HASH_TOKEN = new URLSearchParams(location.hash.slice(1)).get("token");
+if (HASH_TOKEN) { try { localStorage.setItem("lawfirm-token", HASH_TOKEN); } catch (e) {} history.replaceState(null, "", "/"); }
+const TOKEN = HASH_TOKEN || (() => { try { return localStorage.getItem("lawfirm-token") || ""; } catch (e) { return ""; } })();
+let REMOTE = false;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let current = null, job = null, seenEvents = 0, shownApproval = null;
@@ -150,6 +206,7 @@ async function api(path, opts = {}) {
   if (body && !(body instanceof Blob)) { headers["Content-Type"] = "application/json"; body = JSON.stringify(body); }
   const r = await fetch("/api/" + path, {method: opts.method || (body ? "POST" : "GET"), headers, body});
   const data = await r.json().catch(() => ({}));
+  if (r.status === 403 && !data.error?.startsWith("Only")) throw new Error("Not connected. On your computer open AI Law Firm → ⚙️ Settings → scan the phone QR code again.");
   if (!r.ok) throw new Error(data.error || ("Request failed: " + r.status));
   return data;
 }
@@ -176,6 +233,7 @@ function md(text) {
 
 function openModal(id) { $(id).classList.add("show"); const f = $(id).querySelector("input,textarea,button.primary"); f && f.focus(); }
 function closeModals() { document.querySelectorAll(".modal-bg").forEach(m => { if (m.id !== "m-approve") m.classList.remove("show"); }); }
+function goHome() { document.body.classList.remove("in-matter"); current = null; loadMatters(); window.scrollTo(0, 0); }
 document.querySelectorAll("[data-close]").forEach(b => b.onclick = closeModals);
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModals(); });
 
@@ -234,10 +292,12 @@ const QUICK = [
 ];
 
 async function selectMatter(id) {
-  current = id; await loadMatters();
+  current = id; document.body.classList.add("in-matter"); await loadMatters();
   const d = await api(`matters/${encodeURIComponent(id)}`);
+  if (d.job && (!job || job.id !== d.job)) { job = {id: d.job, matter: id, done: false, events: []}; poll(); }
   const running = job && job.matter === id && !job.done;
   $("#main").innerHTML = `
+    <button class="back" id="back">← Deadlines & matters</button>
     <div class="title-row"><h3>${esc(d.info.name)}</h3><span class="client">Client: ${esc(d.info.client)}</span></div>
     ${d.info.description ? `<p class="hint">${esc(d.info.description)}</p>` : ""}
     <div class="card">
@@ -248,16 +308,18 @@ async function selectMatter(id) {
       <div class="actions">
         <button class="primary" id="send" ${running ? "disabled" : ""}>Send to the firm</button>
         <button id="attach">📎 Attach Word / PDF</button>
-        <input type="file" id="file" multiple accept=".docx,.pdf,.txt,.md" hidden>
+        <button id="photo" class="only-phone">📷 Photo of a document</button>
+        <input type="file" id="file" multiple accept=".docx,.pdf,.txt,.md,.jpg,.jpeg,.png,.webp" hidden>
+        <input type="file" id="cam" accept="image/*" capture="environment" hidden>
         <span class="hint" id="attach-status"></span>
       </div>
     </div>
     <div id="work"></div>
     <div class="card"><h2 style="margin-top:0">Documents</h2>
       ${d.documents.length ? `<ul class="docs">${d.documents.filter(n => !n.endsWith(".txt") || !/\.(pdf|docx)\.txt$/.test(n)).map(n =>
-        `<li><a data-open="${esc(n)}">${n.endsWith(".docx") ? "📄" : n.endsWith(".pdf") ? "📕" : "📝"} ${esc(n)}</a></li>`).join("")}</ul>`
+        `<li><a data-open="${esc(n)}">${n.endsWith(".docx") ? "📄" : n.endsWith(".pdf") ? "📕" : /\.(jpe?g|png|webp)$/i.test(n) ? "📷" : "📝"} ${esc(n)}</a></li>`).join("")}</ul>`
         : `<div class="empty">No documents yet.</div>`}
-      <div class="actions"><button class="small" data-open="">Open matter folder</button></div>
+      ${REMOTE ? "" : `<div class="actions"><button class="small" data-open="">Open matter folder</button></div>`}
     </div>
     <div class="card"><h2 style="margin-top:0">Deadlines</h2>
       ${d.deadlines.length ? d.deadlines.map((x, i) => `<div class="deadline ${x.status === "done" ? "" : ""}">
@@ -270,18 +332,37 @@ async function selectMatter(id) {
     <div class="card"><details><summary>Activity log</summary><pre class="log">${esc(d.log)}</pre></details></div>`;
 
   document.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { $("#ask").value = QUICK[b.dataset.q][1]; $("#ask").focus(); });
+  $("#back").onclick = goHome;
   $("#attach").onclick = () => $("#file").click();
+  $("#photo").onclick = () => $("#cam").click();
   $("#file").onchange = () => uploadFiles([...$("#file").files]);
+  $("#cam").onchange = () => uploadFiles([...$("#cam").files].map(f =>
+    new File([f], `photo-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.jpg`, {type: f.type})));
   $("#send").onclick = send;
   $("#ask").onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); };
-  document.querySelectorAll("[data-open]").forEach(a => a.onclick = () =>
-    api(`matters/${encodeURIComponent(id)}/open`, {body: {filename: a.dataset.open}}).catch(e => alert(e.message)));
+  document.querySelectorAll("[data-open]").forEach(a => a.onclick = () => REMOTE
+    ? download(id, a.dataset.open)
+    : api(`matters/${encodeURIComponent(id)}/open`, {body: {filename: a.dataset.open}}).catch(e => alert(e.message)));
   document.querySelectorAll("[data-verify]").forEach(b => b.onclick = async () => {
     await api(`matters/${encodeURIComponent(id)}/deadlines/${b.dataset.verify}`, {body: {verified: true}}); refresh(); });
   document.querySelectorAll("[data-status]").forEach(b => b.onclick = async () => {
     const [i, status] = b.dataset.status.split("|");
     await api(`matters/${encodeURIComponent(id)}/deadlines/${i}`, {body: {status}}); refresh(); });
   if (job && job.matter === id) renderJob(job.last || {events: [], done: false});
+}
+
+// Phone: fetch the file and hand it to the phone's viewer (Word, Files, PDF viewer).
+async function download(mid, name) {
+  try {
+    const r = await fetch(`/api/matters/${encodeURIComponent(mid)}/documents/${encodeURIComponent(name)}`, {headers: {"X-Token": TOKEN}});
+    if (!r.ok) throw new Error("Could not open " + name);
+    const blob = await r.blob();
+    const file = new File([blob], name, {type: blob.type});
+    if (navigator.canShare && navigator.canShare({files: [file]})) { await navigator.share({files: [file]}); return; }
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) { if (e.name !== "AbortError") alert(e.message); }
 }
 
 let attached = [];
@@ -319,7 +400,7 @@ function renderJob(s) {
   if (events.length) html += `<div class="feed">${events.map(e => `<div>${esc(e)}</div>`).join("")}</div>`;
   if (s.error) html += `<div class="error">⚠️ ${esc(s.error)}</div>`;
   if (s.result) html += `<div class="result">${md(s.result)}</div>`;
-  if (!s.done) html += `<p class="hint">This can take a few minutes. You can look at other matters meanwhile.</p>`;
+  if (!s.done) html += `<p class="hint">This can take a few minutes. You can look at other matters meanwhile${REMOTE ? " or lock your phone - come back to check" : ""}.</p>`;
   w.innerHTML = html + "</div>";
 }
 
@@ -329,11 +410,6 @@ async function poll() {
     const s = await api(`jobs/${job.id}`);
     job.events = s.events; job.done = s.done; job.last = s;
     if (current === job.matter) renderJob(s);
-    if (s.pending && shownApproval !== s.pending.id) {
-      shownApproval = s.pending.id;
-      $("#ap-text").textContent = s.pending.text;
-      $("#m-approve").classList.add("show"); $("#ap-yes").focus();
-    }
     if (s.done) {
       if (current === job.matter) { const keep = s; await selectMatter(current); renderJob(keep); }
       loadDocket(); return;
@@ -342,9 +418,26 @@ async function poll() {
   setTimeout(poll, 1200);
 }
 
+// Approvals from ANY device's work show up here, so you can approve from your phone.
+let approval = null;
+async function pollApprovals() {
+  try {
+    const list = await api("approvals");
+    const next = list[0];
+    if (next && (!approval || approval.id !== next.id)) {
+      approval = next;
+      $("#ap-text").textContent = `Matter: ${next.matter}\n\n${next.text}`;
+      $("#m-approve").classList.add("show"); $("#ap-yes").focus();
+      if (navigator.vibrate) navigator.vibrate(200);
+    } else if (!next && approval) { approval = null; $("#m-approve").classList.remove("show"); }
+  } catch (e) { /* offline: try again */ }
+  setTimeout(pollApprovals, 1500);
+}
 async function decide(approved) {
+  if (!approval) return;
+  const a = approval;
   $("#m-approve").classList.remove("show");
-  await api(`jobs/${job.id}/decide`, {body: {approved}});
+  await api(`jobs/${a.job}/decide`, {body: {approved}}).catch(e => alert(e.message));
 }
 $("#ap-yes").onclick = () => decide(true);
 $("#ap-no").onclick = () => decide(false);
@@ -358,8 +451,38 @@ $("#nm-save").onclick = async () => {
     $("#ask").value = QUICK[0][1];
   } catch (e) { $("#nm-err").innerHTML = `<div class="error">${esc(e.message)}</div>`; }
 };
+async function renderPhone(info) {
+  const box = $("#phone-box");
+  if (!info.enabled) {
+    box.innerHTML = `<button class="primary" id="ph-on">Turn on phone access</button><div id="ph-err"></div>`;
+    $("#ph-on").onclick = async () => {
+      try { renderPhone(await api("phone", {body: {enabled: true}})); }
+      catch (e) { $("#ph-err").innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+    };
+    return;
+  }
+  box.innerHTML = `<div class="ok">Phone access is ON.</div>
+    <ol class="checklist">
+      <li>Connect your phone to the same Wi-Fi as this computer.</li>
+      <li>Open the phone's <b>Camera</b> and point it at this code. Tap the link.</li>
+      <li>Add it to your home screen (iPhone: Share ↑ → <i>Add to Home Screen</i>; Android: ⋮ → <i>Add to Home screen</i>).</li>
+    </ol>
+    <div class="qr">${info.qr_svg}</div>
+    <div class="url">${esc(info.url)}</div>
+    <div class="actions">
+      <button id="ph-off">Turn off</button>
+      <button class="danger" id="ph-reset" title="Disconnect every phone that was set up before">Reset (lost phone)</button>
+    </div>`;
+  $("#ph-off").onclick = async () => renderPhone(await api("phone", {body: {enabled: false}}));
+  $("#ph-reset").onclick = async () => {
+    if (confirm("Disconnect all phones? You'll scan a new code on each phone.")) renderPhone(await api("phone", {body: {reset: true}}));
+  };
+}
+
 $("#btn-settings").onclick = async () => {
+  if (REMOTE) { openModal("#m-phone-settings"); return; }
   const s = await api("settings");
+  renderPhone(await api("phone"));
   $("#set-status").innerHTML = s.has_key ? `<div class="ok">✅ A Claude API key is set.</div>` : `<div class="error">No Claude API key yet: the firm can't work until you add one.</div>`;
   $("#set-key").value = ""; $("#set-model").value = s.model; $("#set-folder").textContent = "Files folder: " + s.data_folder;
   openModal("#m-settings");
@@ -368,10 +491,17 @@ $("#set-save").onclick = async () => {
   try { await api("settings", {body: {api_key: $("#set-key").value, model: $("#set-model").value}}); closeModals(); if (!current) welcome(); }
   catch (e) { alert(e.message); }
 };
+$("#btn-phone").onclick = async () => { await $("#btn-settings").onclick(); $("#phone-box").scrollIntoView({block: "center"}); };
 $("#btn-folder").onclick = () => api("open-data-folder", {body: {}});
 
 async function refresh() { await loadDocket(); if (current) await selectMatter(current); else await loadMatters(); }
-(async () => { await loadDocket(); await loadMatters(); await welcome(); setInterval(loadDocket, 5 * 60 * 1000); })();
+(async () => {
+  try { REMOTE = (await api("settings")).remote; }
+  catch (e) { $("#docket").innerHTML = `<div class="error">${esc(e.message)}</div>`; return; }
+  if (REMOTE) { $("#btn-folder").style.display = "none"; $("#btn-phone").style.display = "none"; }
+  await loadDocket(); await loadMatters(); if (!REMOTE) await welcome();
+  pollApprovals(); setInterval(loadDocket, 5 * 60 * 1000);
+})();
 </script>
 </body>
 </html>

@@ -49,6 +49,24 @@ Double-click **AI Law Firm**. A window opens with:
 
 Your files are kept in **Documents/AI Law Firm** on your computer.
 
+### 📱 On your phone (iPhone or Android)
+
+Your phone connects to the desktop app over the **same Wi-Fi**. Client files stay on your computer.
+
+1. On the computer, click **📱 Phone** → **Turn on phone access**.
+   - The first time, Windows or Mac asks whether to allow network connections. Choose **Allow**
+     (on Windows, *Private networks*).
+2. On the phone, open the **Camera** app, point it at the QR code, and tap the link.
+3. Add it to your home screen. **iPhone:** Share ↑ → *Add to Home Screen*. **Android:** ⋮ →
+   *Add to Home screen*. It then opens like an app.
+
+On the phone you can check deadlines, mark them done, start work, **📷 photograph a letter or
+document** (Claude types it up), **approve or decline** the firm's requests (including work started
+on the computer), and open drafts in Word.
+
+Keep the desktop app open while you use the phone. Only turn phone access on at a trusted office
+or home network. Lost a phone? Click **Reset (lost phone)** to disconnect every phone.
+
 ### Getting the app
 
 1. On GitHub, open this repository → **Actions** → the latest **Desktop app** run.
@@ -125,6 +143,9 @@ The docket prints automatically at the end of every `ask` and `chat`, so deadlin
   local server on 127.0.0.1 that only answers requests carrying a per-launch secret, shown in a
   pywebview window. `app.py` is the PyInstaller entry point, and `.github/workflows/desktop.yml`
   builds the Windows and Mac apps.
+- Phone: the same page is responsive and installable (manifest + icons). When turned on, a
+  second listener on port 8765 (`LAWFIRM_PHONE_PORT`) accepts a separate persistent phone key,
+  shown as a QR code. Phones cannot change settings or open files on the computer.
 - `lawfirm/documents.py`: Word/PDF reading (python-docx, pypdf, Claude for scans) and `.docx` output.
 - `lawfirm/matters.py`: the local file room, docket, activity log, and fuzzy conflicts search.
 - `tests/`: offline tests with a fake Claude client (`python -m pytest`).

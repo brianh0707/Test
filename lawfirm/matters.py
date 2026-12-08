@@ -116,9 +116,24 @@ def attach_file(matter_id: str, src: Path, client=None, model: str | None = None
     if suffix not in documents.SUPPORTED:
         documents.extract_text(src)  # raises a helpful ValueError
     dest = _doc_path(matter_id, src.name)
+    n = 2
+    while dest.exists():  # phones name every photo "image.jpg" - never overwrite
+        dest = dest.with_name(f"{Path(src.name).stem}-{n}{dest.suffix}")
+        n += 1
     shutil.copyfile(src, dest)
     added = [dest.name]
-    if suffix in (".docx", ".pdf"):
+    if suffix in documents.IMAGE_TYPES:
+        if client is None:
+            text, note = "", " (photo - not transcribed: add your Claude API key in Settings)"
+        else:
+            try:
+                text = documents.transcribe_image_with_claude(dest, client, model or config.MODEL)
+                note = " (photo - transcribed by Claude; check against the original)"
+            except Exception as e:
+                text, note = "", f" (photo - transcription failed: {e})"
+        _extracted_path(dest).write_text(f"[Text from photo {dest.name}{note}]\n\n{text}")
+        added.append(_extracted_path(dest).name)
+    elif suffix in (".docx", ".pdf"):
         text = documents.extract_text(dest)
         note = ""
         if suffix == ".pdf" and documents.looks_scanned(text, documents.pdf_page_count(dest)):
@@ -138,9 +153,13 @@ def attach_file(matter_id: str, src: Path, client=None, model: str | None = None
 
 def read_document(matter_id: str, filename: str) -> str:
     path = _doc_path(matter_id, filename)
-    if path.suffix.lower() in (".docx", ".pdf"):
+    if path.suffix.lower() in (".docx", ".pdf") or path.suffix.lower() in documents.IMAGE_TYPES:
         extracted = _extracted_path(path)
-        return extracted.read_text() if extracted.exists() else documents.extract_text(path)
+        if extracted.exists():
+            return extracted.read_text()
+        if path.suffix.lower() in documents.IMAGE_TYPES:
+            return f"[{path.name} is a photo with no transcription available.]"
+        return documents.extract_text(path)
     return path.read_text()
 
 

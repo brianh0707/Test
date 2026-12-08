@@ -94,3 +94,37 @@ def test_markdown_to_docx(tmp_path):
     assert "Research Memo" in texts and "Short answer: Yes." in texts
     assert d.tables[0].cell(1, 1).text == "7.2"
     assert any(p.style.name == "Heading 1" for p in d.paragraphs)
+
+
+def test_phone_photo_transcribed_and_not_overwritten(tmp_path):
+    from PIL import Image
+
+    src = tmp_path / "image.jpg"
+    Image.new("RGB", (4000, 3000), "white").save(src)
+    sent = []
+
+    def create(**kw):
+        sent.append(kw)
+        return NS(content=[NS(type="text", text="NOTICE TO VACATE")])
+
+    client = NS(messages=NS(create=create))
+    mid = matters.create_matter("Lease", "Jane")
+    assert matters.attach_file(mid, src, client=client)[0] == "image.jpg"
+    assert matters.attach_file(mid, src, client=client)[0] == "image-2.jpg"  # second photo kept
+    block = sent[0]["messages"][0]["content"][0]
+    assert block["type"] == "image" and block["source"]["media_type"] == "image/jpeg"
+    assert "NOTICE TO VACATE" in matters.read_document(mid, "image-2.jpg")
+
+
+def test_photo_without_key(tmp_path):
+    from PIL import Image
+
+    src = tmp_path / "p.png"
+    Image.new("RGB", (10, 10)).save(src)
+    mid = matters.create_matter("Lease", "Jane")
+    matters.attach_file(mid, src)
+    assert "Settings" in matters.read_document(mid, "p.png")
+    heic = tmp_path / "x.heic"
+    heic.write_bytes(b"x")
+    with pytest.raises(ValueError, match="HEIC"):
+        matters.attach_file(mid, heic)

@@ -1,3 +1,4 @@
 anthropic>=2.18.0
 pypdf>=6.0
 python-docx>=1.1
+Pillow>=10.1
