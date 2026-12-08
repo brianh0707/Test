@@ -129,7 +129,10 @@ def main(argv: list[str] | None = None) -> None:
             if args.file:
                 instruction += f"\n\nAttached to the matter file: {', '.join(_attach(args.matter_id, args.file, firm.client))}"
             print(f"Managing Partner is working on it ({config.MODEL})...\n")
-            print("\n" + firm.instruct(instruction))
+            try:
+                print("\n" + firm.instruct(instruction))
+            except RuntimeError as e:
+                sys.exit(str(e))
         else:
             print("Type an instruction for the Managing Partner. Empty line or 'quit' to exit.")
             while (line := input("\nattorney> ").strip()) not in ("", "quit", "exit"):

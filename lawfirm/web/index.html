@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Law Firm</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d2430; --muted: #5d6675; --line: #e2e0da;
+    --brand: #1f3a5f; --brand-ink: #ffffff; --accent: #2f6db5;
+    --red: #b3261e; --red-bg: #fdecea; --amber: #8a5a00; --amber-bg: #fff4dc; --green: #1e6b3a; --green-bg: #e6f4ea;
+    --radius: 10px; font-size: 15px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         background: var(--bg); color: var(--ink); height: 100vh; display: flex; flex-direction: column; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line);
+           background: var(--panel); color: var(--ink); padding: 7px 12px; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+  button.primary:disabled { opacity: .5; cursor: default; }
+  button.small { padding: 3px 8px; font-size: 13px; }
+  button.danger { color: var(--red); }
+  button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input, textarea, select { font: inherit; width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+                            border-radius: 8px; background: #fff; color: var(--ink); }
+  label { display: block; font-weight: 600; margin: 12px 0 4px; }
+  header { background: var(--brand); color: var(--brand-ink); display: flex; align-items: center;
+           gap: 12px; padding: 10px 18px; }
+  header h1 { font-size: 18px; margin: 0; flex: 1; letter-spacing: .2px; }
+  header button { background: transparent; color: var(--brand-ink); border-color: rgba(255,255,255,.35); }
+  .draft-note { background: var(--amber-bg); color: var(--amber); font-size: 13px; padding: 6px 18px;
+                border-bottom: 1px solid var(--line); }
+  .layout { flex: 1; display: grid; grid-template-columns: 320px 1fr; min-height: 0; }
+  aside { border-right: 1px solid var(--line); overflow-y: auto; padding: 14px; background: #fbfaf8; }
+  main { overflow-y: auto; padding: 22px 28px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 18px 0 8px; }
+  h2:first-child { margin-top: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+  .deadline { border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; background: var(--panel);
+              border: 1px solid var(--line); font-size: 14px; }
+  .deadline.overdue { background: var(--red-bg); border-color: #f2b8b5; }
+  .deadline.soon { background: var(--amber-bg); border-color: #f1d8a6; }
+  .deadline .when { font-weight: 700; }
+  .deadline .meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .deadline .row { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+  .matter { padding: 9px 10px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+  .matter:hover { background: #fff; border-color: var(--line); }
+  .matter.active { background: #fff; border-color: var(--accent); }
+  .matter .client { color: var(--muted); font-size: 13px; }
+  .empty { color: var(--muted); font-size: 14px; }
+  .title-row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .title-row h3 { margin: 0; font-size: 22px; }
+  .title-row .client { color: var(--muted); }
+  .quick { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .chip { background: #eef3fa; border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+  .feed { font-size: 14px; color: var(--muted); max-height: 220px; overflow-y: auto; }
+  .feed div { padding: 3px 0; border-bottom: 1px dashed var(--line); }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line);
+             border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; vertical-align: -2px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .result { line-height: 1.55; }
+  .result h1, .result h2, .result h3, .result h4 { text-transform: none; letter-spacing: 0; color: var(--ink); margin: 14px 0 6px; }
+  .result h1 { font-size: 20px; } .result h2 { font-size: 18px; } .result h3, .result h4 { font-size: 16px; }
+  .result code { background: #f0efeb; padding: 1px 4px; border-radius: 4px; }
+  .result table { border-collapse: collapse; margin: 8px 0; }
+  .result td, .result th { border: 1px solid var(--line); padding: 4px 8px; }
+  .docs li { margin: 4px 0; }
+  .docs a { color: var(--accent); cursor: pointer; text-decoration: underline; }
+  .error { background: var(--red-bg); color: var(--red); border-radius: 8px; padding: 10px 12px; }
+  .ok { background: var(--green-bg); color: var(--green); border-radius: 8px; padding: 10px 12px; }
+  details summary { cursor: pointer; color: var(--muted); }
+  pre.log { white-space: pre-wrap; font-size: 12px; color: var(--muted); }
+  .modal-bg { position: fixed; inset: 0; background: rgba(20,25,35,.45); display: none;
+              align-items: center; justify-content: center; z-index: 10; }
+  .modal-bg.show { display: flex; }
+  .modal { background: #fff; border-radius: 12px; padding: 22px; width: min(640px, 92vw); max-height: 86vh; overflow-y: auto;
+           box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+  .modal h3 { margin-top: 0; }
+  .modal pre { white-space: pre-wrap; background: #f6f5f2; border-radius: 8px; padding: 12px; max-height: 45vh; overflow-y: auto; font-size: 13px; }
+  .approve-title { color: var(--brand); }
+  .checklist li { margin: 6px 0; }
+  .hint { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>⚖️ AI Law Firm</h1>
+  <button id="btn-folder" title="Open the folder where matter files are kept">📁 Files folder</button>
+  <button id="btn-settings">⚙️ Settings</button>
+</header>
+<div class="draft-note">Everything the firm produces is a <b>draft</b>. Verify every citation and deadline before relying on it.</div>
+
+<div class="layout">
+  <aside>
+    <h2>⏰ Deadlines (next 60 days)</h2>
+    <div id="docket"><div class="empty">Loading…</div></div>
+    <h2>Matters</h2>
+    <button class="primary" id="btn-new" style="width:100%;margin-bottom:8px">+ New matter</button>
+    <div id="matters"></div>
+  </aside>
+  <main id="main"></main>
+</div>
+
+<!-- New matter -->
+<div class="modal-bg" id="m-new"><div class="modal" role="dialog" aria-labelledby="m-new-t">
+  <h3 id="m-new-t">New matter</h3>
+  <label for="nm-name">Matter name</label><input id="nm-name" placeholder="e.g. Smith lease dispute">
+  <label for="nm-client">Client</label><input id="nm-client" placeholder="e.g. Jane Smith">
+  <label for="nm-notes">Short description (optional)</label>
+  <textarea id="nm-notes" rows="3" placeholder="e.g. Commercial tenant; landlord is withholding the deposit"></textarea>
+  <div id="nm-err"></div>
+  <div class="actions"><button class="primary" id="nm-save">Open matter</button><button data-close>Cancel</button></div>
+</div></div>
+
+<!-- Settings -->
+<div class="modal-bg" id="m-settings"><div class="modal" role="dialog" aria-labelledby="m-set-t">
+  <h3 id="m-set-t">Settings</h3>
+  <div id="set-status"></div>
+  <label for="set-key">Claude API key</label>
+  <input id="set-key" type="password" placeholder="sk-ant-…  (leave blank to keep the current key)" autocomplete="off">
+  <div class="hint">Get a key at console.anthropic.com → API Keys. It is stored only on this computer.</div>
+  <label for="set-model">Model</label>
+  <input id="set-model" placeholder="claude-opus-5-5">
+  <div class="hint" id="set-folder"></div>
+  <div class="actions"><button class="primary" id="set-save">Save</button><button data-close>Close</button></div>
+</div></div>
+
+<!-- Approval -->
+<div class="modal-bg" id="m-approve"><div class="modal" role="alertdialog" aria-labelledby="m-ap-t">
+  <h3 id="m-ap-t" class="approve-title">✋ Your approval is needed</h3>
+  <pre id="ap-text"></pre>
+  <div class="actions">
+    <button class="primary" id="ap-yes">✓ Approve</button>
+    <button class="danger" id="ap-no">✗ Decline</button>
+  </div>
+</div></div>
+
+<script>
+const TOKEN = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let current = null, job = null, seenEvents = 0, shownApproval = null;
+
+async function api(path, opts = {}) {
+  const headers = {"X-Token": TOKEN, ...(opts.headers || {})};
+  let body = opts.body;
+  if (body && !(body instanceof Blob)) { headers["Content-Type"] = "application/json"; body = JSON.stringify(body); }
+  const r = await fetch("/api/" + path, {method: opts.method || (body ? "POST" : "GET"), headers, body});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ("Request failed: " + r.status));
+  return data;
+}
+
+// Minimal, safe Markdown → HTML (escape first).
+function md(text) {
+  const lines = esc(text).split("\n"); let html = "", list = null, table = [];
+  const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*]+)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  const closeList = () => { if (list) { html += `</${list}>`; list = null; } };
+  const flushTable = () => { if (table.length) { html += "<table>" + table.map(r => "<tr>" + r.map(c => `<td>${inline(c)}</td>`).join("") + "</tr>").join("") + "</table>"; table = []; } };
+  for (const raw of lines) {
+    const l = raw.trim(); let m;
+    if (l.startsWith("|")) { closeList(); const cells = l.replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+      if (!cells.every(c => /^:?-{2,}:?$/.test(c))) table.push(cells); continue; }
+    flushTable();
+    if ((m = l.match(/^(#{1,4})\s+(.*)/))) { closeList(); html += `<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`; }
+    else if ((m = l.match(/^[-*•]\s+(.*)/))) { if (list !== "ul") { closeList(); html += "<ul>"; list = "ul"; } html += `<li>${inline(m[1])}</li>`; }
+    else if ((m = l.match(/^\d+[.)]\s+(.*)/))) { if (list !== "ol") { closeList(); html += "<ol>"; list = "ol"; } html += `<li>${inline(m[1])}</li>`; }
+    else if (!l) { closeList(); }
+    else { closeList(); html += `<p>${inline(l)}</p>`; }
+  }
+  closeList(); flushTable(); return html;
+}
+
+function openModal(id) { $(id).classList.add("show"); const f = $(id).querySelector("input,textarea,button.primary"); f && f.focus(); }
+function closeModals() { document.querySelectorAll(".modal-bg").forEach(m => { if (m.id !== "m-approve") m.classList.remove("show"); }); }
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = closeModals);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModals(); });
+
+// ---------- docket ----------
+async function loadDocket() {
+  const rows = await api("docket");
+  $("#docket").innerHTML = rows.length ? rows.map(r => {
+    const cls = r.days_left < 0 ? "overdue" : r.days_left <= 7 ? "soon" : "";
+    const when = r.days_left < 0 ? `OVERDUE ${-r.days_left}d` : r.days_left === 0 ? "TODAY" : `in ${r.days_left}d`;
+    return `<div class="deadline ${cls}">
+      <div class="row"><span class="when">${esc(r.due)} · ${when}</span>
+        <button class="small" title="Mark done" data-done="${esc(r.matter)}|${r.index}">✓ Done</button></div>
+      <div>${esc(r.description)}</div>
+      <div class="meta">${esc(r.matter_name)}${r.verified_by_attorney ? " · verified" : " · <b>not yet verified</b>"}</div></div>`;
+  }).join("") : `<div class="empty">No deadlines in the next 60 days.</div>`;
+  document.querySelectorAll("[data-done]").forEach(b => b.onclick = async () => {
+    const [mid, idx] = b.dataset.done.split("|");
+    if (!confirm("Mark this deadline as done?")) return;
+    await api(`matters/${encodeURIComponent(mid)}/deadlines/${idx}`, {body: {status: "done"}});
+    refresh();
+  });
+}
+
+// ---------- matters ----------
+async function loadMatters() {
+  const list = await api("matters");
+  $("#matters").innerHTML = list.length ? list.slice().reverse().map(m =>
+    `<div class="matter ${m.id === current ? "active" : ""}" data-id="${esc(m.id)}" tabindex="0">
+      <div><b>${esc(m.name)}</b></div><div class="client">${esc(m.client)}</div></div>`).join("")
+    : `<div class="empty">No matters yet.</div>`;
+  document.querySelectorAll(".matter").forEach(el => {
+    el.onclick = () => selectMatter(el.dataset.id);
+    el.onkeydown = e => { if (e.key === "Enter") selectMatter(el.dataset.id); };
+  });
+}
+
+async function welcome() {
+  const s = await api("settings");
+  $("#main").innerHTML = `<div class="card"><h3 style="margin-top:0">Welcome 👋</h3>
+    <p>Here is how to get started:</p>
+    <ol class="checklist">
+      <li>${s.has_key ? "✅" : "⬜"} <b>Add your Claude API key</b> in ⚙️ Settings ${s.has_key ? "(done)" : ""}</li>
+      <li>⬜ Click <b>+ New matter</b> on the left</li>
+      <li>⬜ Attach Word or PDF files and tell the firm what you need</li>
+      <li>⬜ Approve or decline each document and deadline it proposes</li>
+    </ol>
+    <p class="hint">Your files are kept in: ${esc(s.data_folder)}</p></div>`;
+}
+
+const QUICK = [
+  ["Intake + conflicts", "This is a new matter. Run intake and a conflicts check, then tell me what you need from the client."],
+  ["Review contract", "Review the attached contract for our client. Rank the risks and propose replacement language. Save the review."],
+  ["Research memo", "Research this question and save a research memo with sources: "],
+  ["Client letter", "Draft a plain-English letter to the client summarising where things stand and next steps. Save it."],
+  ["Deadlines", "Identify every deadline in this matter, show how each is calculated, and propose them for the docket."],
+];
+
+async function selectMatter(id) {
+  current = id; await loadMatters();
+  const d = await api(`matters/${encodeURIComponent(id)}`);
+  const running = job && job.matter === id && !job.done;
+  $("#main").innerHTML = `
+    <div class="title-row"><h3>${esc(d.info.name)}</h3><span class="client">Client: ${esc(d.info.client)}</span></div>
+    ${d.info.description ? `<p class="hint">${esc(d.info.description)}</p>` : ""}
+    <div class="card">
+      <label for="ask" style="margin-top:0">What should the firm do?</label>
+      <div class="quick">${QUICK.map((q, i) => `<button class="small" data-q="${i}">${esc(q[0])}</button>`).join("")}</div>
+      <textarea id="ask" rows="4" placeholder="e.g. Review the attached lease for our tenant client and list the risks"></textarea>
+      <div class="chips" id="chips"></div>
+      <div class="actions">
+        <button class="primary" id="send" ${running ? "disabled" : ""}>Send to the firm</button>
+        <button id="attach">📎 Attach Word / PDF</button>
+        <input type="file" id="file" multiple accept=".docx,.pdf,.txt,.md" hidden>
+        <span class="hint" id="attach-status"></span>
+      </div>
+    </div>
+    <div id="work"></div>
+    <div class="card"><h2 style="margin-top:0">Documents</h2>
+      ${d.documents.length ? `<ul class="docs">${d.documents.filter(n => !n.endsWith(".txt") || !/\.(pdf|docx)\.txt$/.test(n)).map(n =>
+        `<li><a data-open="${esc(n)}">${n.endsWith(".docx") ? "📄" : n.endsWith(".pdf") ? "📕" : "📝"} ${esc(n)}</a></li>`).join("")}</ul>`
+        : `<div class="empty">No documents yet.</div>`}
+      <div class="actions"><button class="small" data-open="">Open matter folder</button></div>
+    </div>
+    <div class="card"><h2 style="margin-top:0">Deadlines</h2>
+      ${d.deadlines.length ? d.deadlines.map((x, i) => `<div class="deadline ${x.status === "done" ? "" : ""}">
+        <div class="row"><span class="when">${esc(x.due)}</span><span>
+          ${x.verified_by_attorney ? "✅ verified" : `<button class="small" data-verify="${i}">Mark verified</button>`}
+          <button class="small" data-status="${i}|${x.status === "done" ? "open" : "done"}">${x.status === "done" ? "Reopen" : "✓ Done"}</button></span></div>
+        <div>${x.status === "done" ? "<s>" : ""}${esc(x.description)}${x.status === "done" ? "</s>" : ""}</div>
+        <div class="meta">${esc(x.basis)}</div></div>`).join("") : `<div class="empty">None docketed.</div>`}
+    </div>
+    <div class="card"><details><summary>Activity log</summary><pre class="log">${esc(d.log)}</pre></details></div>`;
+
+  document.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { $("#ask").value = QUICK[b.dataset.q][1]; $("#ask").focus(); });
+  $("#attach").onclick = () => $("#file").click();
+  $("#file").onchange = () => uploadFiles([...$("#file").files]);
+  $("#send").onclick = send;
+  $("#ask").onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); };
+  document.querySelectorAll("[data-open]").forEach(a => a.onclick = () =>
+    api(`matters/${encodeURIComponent(id)}/open`, {body: {filename: a.dataset.open}}).catch(e => alert(e.message)));
+  document.querySelectorAll("[data-verify]").forEach(b => b.onclick = async () => {
+    await api(`matters/${encodeURIComponent(id)}/deadlines/${b.dataset.verify}`, {body: {verified: true}}); refresh(); });
+  document.querySelectorAll("[data-status]").forEach(b => b.onclick = async () => {
+    const [i, status] = b.dataset.status.split("|");
+    await api(`matters/${encodeURIComponent(id)}/deadlines/${i}`, {body: {status}}); refresh(); });
+  if (job && job.matter === id) renderJob(job.last || {events: [], done: false});
+}
+
+let attached = [];
+async function uploadFiles(files) {
+  for (const f of files) {
+    $("#attach-status").innerHTML = `<span class="spinner"></span> Reading ${esc(f.name)}…`;
+    try {
+      await api(`matters/${encodeURIComponent(current)}/attach`, {body: f, headers: {"X-Filename": encodeURIComponent(f.name)}});
+      attached.push(f.name);
+    } catch (e) { alert(`${f.name}: ${e.message}`); }
+  }
+  $("#attach-status").textContent = "";
+  const keep = $("#ask").value;
+  await selectMatter(current);
+  $("#ask").value = keep;
+  $("#chips").innerHTML = attached.map(n => `<span class="chip">📎 ${esc(n)}</span>`).join("");
+}
+
+async function send() {
+  let text = $("#ask").value.trim();
+  if (!text) { $("#ask").focus(); return; }
+  if (attached.length) text += `\n\nAttached to the matter file: ${attached.join(", ")}`;
+  try {
+    const r = await api(`matters/${encodeURIComponent(current)}/ask`, {body: {instruction: text}});
+    job = {id: r.job, matter: current, done: false, events: []}; seenEvents = 0; attached = [];
+    $("#ask").value = ""; $("#chips").innerHTML = ""; $("#send").disabled = true;
+    poll();
+  } catch (e) { alert(e.message); }
+}
+
+function renderJob(s) {
+  const w = $("#work"); if (!w) return;
+  const events = job.events;
+  let html = `<div class="card"><h2 style="margin-top:0">${s.done ? "Result" : '<span class="spinner"></span> The firm is working…'}</h2>`;
+  if (events.length) html += `<div class="feed">${events.map(e => `<div>${esc(e)}</div>`).join("")}</div>`;
+  if (s.error) html += `<div class="error">⚠️ ${esc(s.error)}</div>`;
+  if (s.result) html += `<div class="result">${md(s.result)}</div>`;
+  if (!s.done) html += `<p class="hint">This can take a few minutes. You can look at other matters meanwhile.</p>`;
+  w.innerHTML = html + "</div>";
+}
+
+async function poll() {
+  if (!job) return;
+  try {
+    const s = await api(`jobs/${job.id}`);
+    job.events = s.events; job.done = s.done; job.last = s;
+    if (current === job.matter) renderJob(s);
+    if (s.pending && shownApproval !== s.pending.id) {
+      shownApproval = s.pending.id;
+      $("#ap-text").textContent = s.pending.text;
+      $("#m-approve").classList.add("show"); $("#ap-yes").focus();
+    }
+    if (s.done) {
+      if (current === job.matter) { const keep = s; await selectMatter(current); renderJob(keep); }
+      loadDocket(); return;
+    }
+  } catch (e) { console.error(e); }
+  setTimeout(poll, 1200);
+}
+
+async function decide(approved) {
+  $("#m-approve").classList.remove("show");
+  await api(`jobs/${job.id}/decide`, {body: {approved}});
+}
+$("#ap-yes").onclick = () => decide(true);
+$("#ap-no").onclick = () => decide(false);
+
+// ---------- new matter / settings ----------
+$("#btn-new").onclick = () => { ["#nm-name", "#nm-client", "#nm-notes"].forEach(s => $(s).value = ""); $("#nm-err").innerHTML = ""; openModal("#m-new"); };
+$("#nm-save").onclick = async () => {
+  try {
+    const r = await api("matters", {body: {name: $("#nm-name").value.trim(), client: $("#nm-client").value.trim(), notes: $("#nm-notes").value.trim()}});
+    closeModals(); await selectMatter(r.id);
+    $("#ask").value = QUICK[0][1];
+  } catch (e) { $("#nm-err").innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+};
+$("#btn-settings").onclick = async () => {
+  const s = await api("settings");
+  $("#set-status").innerHTML = s.has_key ? `<div class="ok">✅ A Claude API key is set.</div>` : `<div class="error">No Claude API key yet: the firm can't work until you add one.</div>`;
+  $("#set-key").value = ""; $("#set-model").value = s.model; $("#set-folder").textContent = "Files folder: " + s.data_folder;
+  openModal("#m-settings");
+};
+$("#set-save").onclick = async () => {
+  try { await api("settings", {body: {api_key: $("#set-key").value, model: $("#set-model").value}}); closeModals(); if (!current) welcome(); }
+  catch (e) { alert(e.message); }
+};
+$("#btn-folder").onclick = () => api("open-data-folder", {body: {}});
+
+async function refresh() { await loadDocket(); if (current) await selectMatter(current); else await loadMatters(); }
+(async () => { await loadDocket(); await loadMatters(); await welcome(); setInterval(loadDocket, 5 * 60 * 1000); })();
+</script>
+</body>
+</html>

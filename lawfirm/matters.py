@@ -162,6 +162,26 @@ def add_deadline(matter_id: str, description: str, due_date: str, basis: str) ->
     return item
 
 
+def update_deadline(matter_id: str, index: int, status: str | None = None,
+                    verified: bool | None = None) -> dict:
+    """Mark a deadline done/open, or record that the attorney verified the date."""
+    path = matter_dir(matter_id) / "deadlines.json"
+    items = _read_json(path, [])
+    if not 0 <= index < len(items):
+        raise ValueError("No such deadline.")
+    item = items[index]
+    if status is not None:
+        if status not in ("open", "done"):
+            raise ValueError("Status must be open or done.")
+        item["status"] = status
+    if verified is not None:
+        item["verified_by_attorney"] = bool(verified)
+    _write_json(path, items)
+    log(matter_id, f"Deadline updated: {item['due']} - {item['description']} "
+                   f"[{item['status']}{', verified' if item['verified_by_attorney'] else ''}]")
+    return item
+
+
 def list_deadlines(matter_id: str) -> list[dict]:
     return _read_json(matter_dir(matter_id) / "deadlines.json", [])
 
@@ -171,12 +191,13 @@ def docket(days_ahead: int = 30) -> list[dict]:
     today = date.today()
     rows = []
     for m in list_matters():
-        for d in list_deadlines(m["id"]):
+        for index, d in enumerate(list_deadlines(m["id"])):
             if d.get("status") != "open":
                 continue
             days = (date.fromisoformat(d["due"]) - today).days
             if days <= days_ahead:
-                rows.append({**d, "matter": m["id"], "days_left": days})
+                rows.append({**d, "matter": m["id"], "matter_name": m.get("name", m["id"]),
+                             "index": index, "days_left": days})
     return sorted(rows, key=lambda r: r["due"])
 
 

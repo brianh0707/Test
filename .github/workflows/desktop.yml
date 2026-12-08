@@ -1,0 +1,68 @@
+name: Desktop app
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed only to publish a release on version tags
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: AI-Law-Firm-Windows
+          - os: macos-latest
+            artifact: AI-Law-Firm-Mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements-desktop.txt
+
+      - name: Build (Windows - single .exe)
+        if: runner.os == 'Windows'
+        run: >
+          pyinstaller --noconfirm --windowed --onefile --name "AI Law Firm"
+          --add-data "lawfirm/web:lawfirm/web" --add-data "data/clients.json:data"
+          --collect-all webview app.py
+
+      - name: Build (Mac - .app)
+        if: runner.os == 'macOS'
+        run: |
+          pyinstaller --noconfirm --windowed --name "AI Law Firm" \
+            --add-data "lawfirm/web:lawfirm/web" --add-data "data/clients.json:data" \
+            --collect-all webview app.py
+          cd dist && ditto -c -k --keepParent "AI Law Firm.app" "AI Law Firm.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            dist/AI Law Firm.exe
+            dist/AI Law Firm.zip
+          if-no-files-found: error
+
+      - name: Attach to GitHub release (version tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/AI Law Firm.exe
+            dist/AI Law Firm.zip

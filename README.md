@@ -35,14 +35,44 @@ until you approve it.
 | Drafting Associate | Writes letters, demand letters, engagement letters, memos, and pleading outlines |
 | Supervising Reviewer | Quality control: catches invented citations, bad deadlines, unsupported facts, and a missing jurisdiction |
 
-## Setup (one time)
+## Desktop app (easiest)
+
+Double-click **AI Law Firm**. A window opens with:
+
+- **⏰ Deadlines** for the next 60 days, always on the left. Overdue items are red and anything due
+  within 7 days is yellow. Click **✓ Done** when finished.
+- **Matters**: click **+ New matter**, attach Word or PDF files with **📎**, type what you need (or
+  click a quick button like *Review contract*), then **Send to the firm**.
+- **✋ Approval pop-ups**: the firm asks before it saves a document or adds a deadline.
+- **Documents**: click any document to open it in Word.
+- **⚙️ Settings**: paste your Claude API key once. You get it at console.anthropic.com → API Keys.
+
+Your files are kept in **Documents/AI Law Firm** on your computer.
+
+### Getting the app
+
+1. On GitHub, open this repository → **Actions** → the latest **Desktop app** run.
+2. Download **AI-Law-Firm-Windows** (contains `AI Law Firm.exe`) or **AI-Law-Firm-Mac** (contains
+   `AI Law Firm.zip`; unzip it and drag the app to Applications).
+3. First launch: the app isn't code-signed yet, so your computer warns you.
+   - **Windows:** "Windows protected your PC" → *More info* → *Run anyway*.
+   - **Mac:** right-click the app → *Open* → *Open*.
+
+Tagging a version (for example `v1.0`) also attaches both files to a GitHub Release.
+
+To run the desktop app from source instead: `pip install -r requirements-desktop.txt`, then
+`python -m lawfirm.desktop`. Add `--browser` to use your web browser instead of a window.
+
+## Command line (optional)
+
+### Setup (one time)
 
 ```bash
 pip install -r requirements.txt
 ant auth login        # or: export ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-## Daily use: the 5 commands
+### Daily use: the commands
 
 ```bash
 # 1. Open a matter
@@ -91,6 +121,10 @@ The docket prints automatically at the end of every `ask` and `chat`, so deadlin
 - `lawfirm/engine.py`: the agent loop on the Claude Messages API. It uses adaptive thinking,
   prompt caching, and automatic refusal fallbacks. It runs delegations in parallel and puts an
   attorney approval check in front of `save_document` and `add_deadline`.
+- `lawfirm/desktop.py`, `lawfirm/server.py`, `lawfirm/web/index.html`: the desktop app. It runs a
+  local server on 127.0.0.1 that only answers requests carrying a per-launch secret, shown in a
+  pywebview window. `app.py` is the PyInstaller entry point, and `.github/workflows/desktop.yml`
+  builds the Windows and Mac apps.
 - `lawfirm/documents.py`: Word/PDF reading (python-docx, pypdf, Claude for scans) and `.docx` output.
 - `lawfirm/matters.py`: the local file room, docket, activity log, and fuzzy conflicts search.
 - `tests/`: offline tests with a fake Claude client (`python -m pytest`).

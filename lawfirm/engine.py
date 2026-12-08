@@ -112,7 +112,8 @@ class Firm:
         self.matter_id = matter_id
         self.approve = approve
         self.report = report
-        self.client = client or anthropic.Anthropic()
+        self.client = client or (anthropic.Anthropic(api_key=config.API_KEY) if config.API_KEY
+                                 else anthropic.Anthropic())
 
     # ---------- public ----------
 
@@ -162,8 +163,8 @@ class Firm:
                 fallbacks="default",
             )
         except anthropic.AuthenticationError as e:
-            raise SystemExit("Claude API credentials missing or invalid. Run `ant auth login` "
-                             "or set ANTHROPIC_API_KEY.") from e
+            raise RuntimeError("Claude API key missing or invalid. Add your key in Settings "
+                               "(or run `ant auth login` / set ANTHROPIC_API_KEY).") from e
 
     def _run_tools(self, agent: Agent, uses: list) -> list[dict]:
         # Delegations run in parallel; everything else (incl. approval prompts) runs in order.
