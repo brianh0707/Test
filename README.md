@@ -48,8 +48,11 @@ ant auth login        # or: export ANTHROPIC_API_KEY=sk-ant-...
 # 1. Open a matter
 python -m lawfirm new "Smith lease dispute" --client "Jane Smith" --notes "Commercial tenant, landlord withholding deposit"
 
-# 2. Give the firm an instruction (attach text files with --file)
-python -m lawfirm ask 20261208-smith-lease-dispute "Run intake and conflicts, then research whether the landlord can keep the deposit in Texas" --file notes.txt
+# 2. Give the firm an instruction (attach Word, PDF, or text files with --file)
+python -m lawfirm ask 20261208-smith-lease-dispute "Run intake and conflicts, then review the lease for our tenant" --file lease.pdf --file notes.docx
+
+#    ...or add files to the matter any time
+python -m lawfirm attach 20261208-smith-lease-dispute contract.docx scanned-letter.pdf
 
 # 3. Or work back and forth
 python -m lawfirm chat 20261208-smith-lease-dispute
@@ -62,6 +65,16 @@ python -m lawfirm status 20261208-smith-lease-dispute
 ```
 
 The docket prints automatically at the end of every `ask` and `chat`, so deadlines stay in front of you.
+
+## Word and PDF
+
+- **In:** attach `.docx` (Word) and `.pdf` files, plus `.txt`/`.md`. The firm pulls out the text,
+  including Word tables. A **scanned PDF** has no text layer, so Claude reads the page images
+  and types up the text. Check that transcription against the original.
+  Old `.doc` files: open them in Word and choose *Save As → .docx*.
+- **Out:** every draft the firm saves is written twice: as `.md` and as a **Word `.docx`** with a
+  red DRAFT banner. Open the `.docx` in Word to edit it. For a PDF, use *File → Save As → PDF* in Word.
+- Files are in `matters/<matter-id>/documents/`.
 
 ## Settings
 
@@ -78,9 +91,10 @@ The docket prints automatically at the end of every `ask` and `chat`, so deadlin
 - `lawfirm/engine.py`: the agent loop on the Claude Messages API. It uses adaptive thinking,
   prompt caching, and automatic refusal fallbacks. It runs delegations in parallel and puts an
   attorney approval check in front of `save_document` and `add_deadline`.
+- `lawfirm/documents.py`: Word/PDF reading (python-docx, pypdf, Claude for scans) and `.docx` output.
 - `lawfirm/matters.py`: the local file room, docket, activity log, and fuzzy conflicts search.
 - `tests/`: offline tests with a fake Claude client (`python -m pytest`).
 
-Current limits: attachments must be text files (`.txt`, `.md`), so save PDFs and Word documents as
-text first. Each `chat` instruction starts a fresh conversation. Continuity comes from the matter
+Current limits: Word output is basic formatting (headings, bullets, bold, tables), with no firm
+letterhead yet. Each `chat` instruction starts a fresh conversation. Continuity comes from the matter
 file (documents, deadlines, activity log).

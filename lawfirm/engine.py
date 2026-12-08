@@ -49,7 +49,8 @@ CLIENT_TOOLS: dict[str, dict] = {
     "save_document": {
         "name": "save_document",
         "description": "Save a finished work product to the matter file (attorney approval required). "
-                       "Use a descriptive filename ending in .md, e.g. research-memo-lease-termination.md.",
+                       "Write the content in Markdown and use a descriptive filename ending in .md, e.g. "
+                       "research-memo-lease-termination.md. A Word (.docx) copy is created automatically.",
         "input_schema": _schema({"filename": _STR, "content": _STR}),
     },
     "add_deadline": {
@@ -68,7 +69,7 @@ CLIENT_TOOLS: dict[str, dict] = {
     },
     "read_document": {
         "name": "read_document",
-        "description": "Read a document from the matter file by filename.",
+        "description": "Read a document from the matter file by filename. Word and PDF files return their text.",
         "input_schema": _schema({"filename": _STR}),
     },
     "list_deadlines": {
@@ -201,7 +202,7 @@ class Firm:
                 preview = args["content"][:600]
                 if not self.approve(f"Save document '{args['filename']}' to matter {mid}?\n---\n{preview}\n---"):
                     return _result(use, "Attorney declined to save this document. Ask what to change.")
-                return _result(use, f"Saved as {matters.save_document(mid, args['filename'], args['content'])}.")
+                return _result(use, f"Saved as {' and '.join(matters.save_document(mid, args['filename'], args['content']))}.")
             if use.name == "add_deadline":
                 if not self.approve(f"Add deadline {args['due_date']}: {args['description']}\n"
                                     f"Basis: {args['basis']}"):
@@ -213,7 +214,7 @@ class Firm:
                 return _result(use, matters.read_document(mid, args["filename"]))
             if use.name == "list_deadlines":
                 return _result(use, json.dumps(matters.list_deadlines(mid)))
-        except (ValueError, FileNotFoundError, KeyError, UnicodeDecodeError) as e:
+        except Exception as e:  # report any file problem back to the agent instead of crashing
             return _result(use, f"Error: {e}", error=True)
         return _result(use, f"Unknown tool {use.name}.", error=True)
 

@@ -19,14 +19,15 @@ def tmp_firm(tmp_path, monkeypatch):
 
 def test_matter_documents_and_banner():
     mid = matters.create_matter("Lease dispute", "Jane Smith")
-    matters.save_document(mid, "memo.md", "Hello")
-    assert matters.list_documents(mid) == ["memo.md"]
+    assert matters.save_document(mid, "memo.md", "Hello") == ["memo.md", "memo.docx"]
+    assert matters.list_documents(mid) == ["memo.docx", "memo.md"]
     assert matters.read_document(mid, "memo.md").startswith("DRAFT")
     with pytest.raises(ValueError):
         matters.matter_dir("../etc")
     # path components are stripped, so nothing escapes the matter folder
     matters.save_document(mid, "../../evil.md", "x")
     assert "evil.md" in matters.list_documents(mid)
+    assert not (config.MATTERS_DIR.parent / "evil.md").exists()
 
 
 def test_docket_sorted_and_overdue():
@@ -97,7 +98,7 @@ def test_firm_loop_with_approvals():
     out = firm.instruct("Handle it")
 
     assert "NEXT ACTIONS" in out
-    assert matters.list_documents(mid) == ["memo.md"]       # approved
+    assert matters.list_documents(mid) == ["memo.docx", "memo.md"]  # approved
     assert matters.list_deadlines(mid) == []                # declined by attorney
     assert len(asked) == 2
     # tool results returned in one user message, in order, with the decline reported

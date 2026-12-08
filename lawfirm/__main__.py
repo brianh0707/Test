@@ -2,7 +2,8 @@
 
   python -m lawfirm new "Smith lease dispute" --client "Jane Smith" --notes "..."
   python -m lawfirm matters
-  python -m lawfirm ask <matter-id> "Review the attached lease for our tenant client" --file lease.txt
+  python -m lawfirm ask <matter-id> "Review the attached lease for our tenant client" --file lease.pdf
+  python -m lawfirm attach <matter-id> contract.docx scan.pdf
   python -m lawfirm chat <matter-id>
   python -m lawfirm docket [--days 30]
   python -m lawfirm status <matter-id>
@@ -45,15 +46,17 @@ def _print_docket(days: int) -> None:
         print(f"{flag}{r['due']}  [{r['days_left']:>3}d]  {r['matter']}: {r['description']}{verified}")
 
 
-def _attach(matter_id: str, files: list[str]) -> list[str]:
+def _attach(matter_id: str, files: list[str], client=None) -> list[str]:
     names = []
     for f in files:
-        src = Path(f)
-        if src.suffix.lower() not in (".txt", ".md", ".text", ".csv", ".json"):
-            sys.exit(f"{src.name}: only text files are supported right now - save PDFs/Word docs as .txt first.")
-        dest = matters.matter_dir(matter_id) / "documents" / src.name
-        shutil.copyfile(src, dest)
-        matters.log(matter_id, f"Attorney attached {src.name}")
+        src = Path(f).expanduser()
+        if not src.is_file():
+            sys.exit(f"File not found: {src}")
+        try:
+            added = matters.attach_file(matter_id, src, client=client)
+        except ValueError as e:
+            sys.exit(str(e))
+        print(f"Attached {src.name}" + (f" (text saved as {added[1]})" if len(added) > 1 else ""))
         names.append(src.name)
     return names
 
@@ -72,8 +75,13 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("ask", help="Give the Managing Partner one instruction")
     s.add_argument("matter_id")
     s.add_argument("instruction")
-    s.add_argument("--file", action="append", default=[], help="Attach a text file (repeatable)")
+    s.add_argument("--file", action="append", default=[],
+                   help="Attach a Word (.docx), PDF, or text file (repeatable)")
     s.add_argument("--yes", action="store_true", help="Auto-approve saves and deadlines (not recommended)")
+
+    s = sub.add_parser("attach", help="Add Word/PDF/text files to a matter's file")
+    s.add_argument("matter_id")
+    s.add_argument("files", nargs="+")
 
     s = sub.add_parser("chat", help="Work on a matter interactively")
     s.add_argument("matter_id")
@@ -93,6 +101,14 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "matters":
         for m in matters.list_matters():
             print(f"{m['id']:45} {m['client']:25} {m['status']}")
+    elif args.cmd == "attach":
+        import anthropic  # used only if a PDF is a scan and needs Claude to read it
+
+        try:
+            client = anthropic.Anthropic()
+        except anthropic.AnthropicError:
+            client = None  # no credentials: scanned PDFs are attached without transcription
+        _attach(args.matter_id, args.files, client=client)
     elif args.cmd == "docket":
         _print_docket(args.days)
     elif args.cmd == "status":
@@ -111,7 +127,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.cmd == "ask":
             instruction = args.instruction
             if args.file:
-                instruction += f"\n\nAttached to the matter file: {', '.join(_attach(args.matter_id, args.file))}"
+                instruction += f"\n\nAttached to the matter file: {', '.join(_attach(args.matter_id, args.file, firm.client))}"
             print(f"Managing Partner is working on it ({config.MODEL})...\n")
             print("\n" + firm.instruct(instruction))
         else:

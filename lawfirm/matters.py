@@ -6,11 +6,12 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from datetime import date, datetime
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from . import config
+from . import config, documents
 
 
 def _slug(text: str) -> str:
@@ -89,16 +90,58 @@ def _doc_path(matter_id: str, filename: str) -> Path:
     return matter_dir(matter_id) / "documents" / name
 
 
-def save_document(matter_id: str, filename: str, content: str) -> str:
+def save_document(matter_id: str, filename: str, content: str) -> list[str]:
+    """Save a draft as Markdown (for the agents) and as a Word .docx (for you). Returns both names."""
     path = _doc_path(matter_id, filename)
+    if path.suffix.lower() not in (".md", ".txt"):
+        path = path.with_name(path.stem + ".md")
     body = content if content.startswith("DRAFT") else config.DRAFT_BANNER + "\n" + content
     path.write_text(body)
-    log(matter_id, f"Saved document {path.name}")
-    return path.name
+    word = documents.markdown_to_docx(body, path.with_suffix(".docx"), banner=config.DRAFT_BANNER)
+    log(matter_id, f"Saved document {path.name} and {word.name}")
+    return [path.name, word.name]
+
+
+def _extracted_path(path: Path) -> Path:
+    return path.with_name(path.name + ".txt")  # e.g. lease.pdf -> lease.pdf.txt
+
+
+def attach_file(matter_id: str, src: Path, client=None, model: str | None = None) -> list[str]:
+    """Copy a .docx/.pdf/text file into the matter and save its text next to it.
+
+    Scanned PDFs (no text layer) are transcribed by Claude if a client is given.
+    Returns the filenames added; the agents read the extracted text.
+    """
+    suffix = src.suffix.lower()
+    if suffix not in documents.SUPPORTED:
+        documents.extract_text(src)  # raises a helpful ValueError
+    dest = _doc_path(matter_id, src.name)
+    shutil.copyfile(src, dest)
+    added = [dest.name]
+    if suffix in (".docx", ".pdf"):
+        text = documents.extract_text(dest)
+        note = ""
+        if suffix == ".pdf" and documents.looks_scanned(text, documents.pdf_page_count(dest)):
+            if client is None:
+                note = " (scanned PDF - little text found)"
+            else:
+                try:
+                    text = documents.transcribe_pdf_with_claude(dest, client, model or config.MODEL)
+                    note = " (scanned PDF - transcribed by Claude; check against the original)"
+                except Exception as e:  # keep the attachment even if transcription fails
+                    note = f" (scanned PDF - transcription failed: {e})"
+        _extracted_path(dest).write_text(f"[Text extracted from {dest.name}{note}]\n\n{text}")
+        added.append(_extracted_path(dest).name)
+    log(matter_id, f"Attorney attached {dest.name}")
+    return added
 
 
 def read_document(matter_id: str, filename: str) -> str:
-    return _doc_path(matter_id, filename).read_text()
+    path = _doc_path(matter_id, filename)
+    if path.suffix.lower() in (".docx", ".pdf"):
+        extracted = _extracted_path(path)
+        return extracted.read_text() if extracted.exists() else documents.extract_text(path)
+    return path.read_text()
 
 
 def list_documents(matter_id: str) -> list[str]:
